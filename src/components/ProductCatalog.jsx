@@ -7,6 +7,7 @@ export default function ProductCatalog({
   category,
   search,
   animal,
+  stage,
   sort,
   limit,
   catalogStatus,
@@ -18,12 +19,15 @@ export default function ProductCatalog({
   onCategoryChange,
   onSearchChange,
   onAnimalChange,
+  onStageChange,
   onSortChange,
   onLoadMore,
   onRetryCatalog,
   onRetryCart,
   onAdd,
   onToggleCompare,
+  onAddRecommended,
+  hasRecommended,
 }) {
   const visibleProducts = products.slice(0, limit)
 
@@ -33,6 +37,8 @@ export default function ProductCatalog({
         <div><p className="eyebrow">CATÁLOGO PETCOCHA</p><h2>Encuentra su próximo favorito</h2></div>
         <span id="results" aria-live="polite">{products.length} productos</span>
       </div>
+      {stage && <div className="active-filters"><span className="filter-chip">{animal} · {stage}<button type="button" aria-label="Quitar filtro de etapa" onClick={() => onStageChange('')}>×</button></span>{products.length === 0 && catalogStatus !== 'loading' && catalogStatus !== 'error' && <p role="status">No hay productos etiquetados para esta etapa. Puedes quitar el filtro para ver alternativas.</p>}</div>}
+      {hasRecommended && <button className="button outline recommendation-compare" type="button" onClick={onAddRecommended}>Añadir recomendado de la guía a la comparación</button>}
       {catalogStatus === 'loading' && <p className="catalog-connection" role="status">Conectando con el catálogo de Supabase…</p>}
       {catalogStatus === 'success' && <p className="catalog-connection" role="status">Conexión a Supabase exitosa · catálogo actualizado.</p>}
       {catalogStatus === 'error' && (
@@ -73,14 +79,14 @@ export default function ProductCatalog({
             <article className="product-card" key={product.id}>
               <div className="product-picture"><img src={imageUrl(product.image)} alt={product.name} loading="lazy" /></div>
               <div className="product-info">
-                <p className="eyebrow">{product.category} · {product.animal}</p>
+                <p className="eyebrow">{product.category} · {product.animal}{product.stage ? ` · ${product.stage}` : product.life_stages?.length ? ` · ${product.life_stages.length === 3 ? 'Todas las etapas' : product.life_stages.join(', ')}` : ''}</p>
                 <h3>{product.name}</h3>
-                <p>Consulta las variantes disponibles.</p>
+                <p>{[product.brand, product.presentation, product.variants].filter(Boolean).join(' · ') || (product.stage ? `Etapa: ${product.stage}` : 'Consulta el envase para confirmar presentación y etapa.')}</p>
                 <div className="product-bottom">
                   <strong>{money(product.price)}</strong>
                   <button className="add" data-add={product.id} type="button" aria-label={`Añadir ${product.name} al carrito`} disabled={!cartReady || cartStatus === 'saving'} onClick={() => onAdd(product.id)}>Añadir +</button>
                 </div>
-                <button className="compare-toggle" data-compare={product.id} type="button" aria-pressed={selected} onClick={() => onToggleCompare(product.id)}>{selected ? '✓ Seleccionado' : '⇄ Comparar'}</button>
+                <button className="compare-toggle" data-compare={product.id} type="button" aria-pressed={selected} onClick={() => onToggleCompare(product.id)}>{selected ? '✓ En comparación' : '⇄ Comparar'}</button>
               </div>
             </article>
           )

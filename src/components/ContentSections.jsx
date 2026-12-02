@@ -16,8 +16,8 @@ export function HeroSection() {
           <h1>Todo para su<br />vida contigo<span>.</span></h1>
           <p>Alimento, juego y cuidado para acompañar cada etapa de tu mascota.</p>
           <div className="actions">
-            <a className="button coral" href="#/productos">Explorar productos ↗</a>
-            <a className="text-link" href="#/elige-mejor">Ayúdame a elegir →</a>
+            <a className="button outline hero-secondary" href="#/productos">Explorar productos ↗</a>
+            <a className="button coral hero-guide-cta" href="#/elige-mejor">Ayúdame a elegir →</a>
           </div>
           <div className="hero-note">
             <span className="paw">♡</span>
@@ -77,7 +77,7 @@ export function GuideSection({ message, onSubmit }) {
       <div>
         <p className="eyebrow">UNA ELECCIÓN MÁS SENCILLA</p>
         <h2>Cada mascota<br />tiene su mundo.</h2>
-        <p>Cuéntanos un poco sobre tu compañero para explorar opciones de alimento.</p>
+        <p>Cuéntanos un poco sobre tu compañero para explorar productos adecuados para su etapa.</p>
         <form id="guide-form" onSubmit={onSubmit}>
           <div className="field-row">
             <label>Mi mascota es<select name="pet" required defaultValue=""><option value="">Seleccionar</option><option>Perros</option><option>Gatos</option></select></label>

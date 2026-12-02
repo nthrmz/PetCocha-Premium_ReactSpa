@@ -61,6 +61,7 @@ export function ConfirmationDialog({
   submitError,
   cartError,
   onConfirm,
+  onRetryCartClear,
   onClose,
   onDialogClose,
 }) {
@@ -89,7 +90,9 @@ export function ConfirmationDialog({
               ? 'Guardamos tu pedido en PetCocha como pendiente. Confirmaremos la disponibilidad y el precio antes de completar la compra.'
               : 'Guardamos tu mensaje en PetCocha.'}
           </p>
+          {request?.reason === 'Realizar pedido' && <div className="summary"><strong>Resumen del pedido</strong><p>{request.items.map((item) => `${item.qty} x ${item.name}`).join('\n')}</p><strong>Total: {money(request.total)}</strong></div>}
           {submitError && <p className="catalog-error" role="alert">{submitError}</p>}
+          {submitError && <button className="button outline" type="button" onClick={onRetryCartClear}>Reintentar vaciar carrito</button>}
         </div>
       ) : request && (
         <div id="confirmation-body">
@@ -115,39 +118,33 @@ export function ConfirmationDialog({
   )
 }
 
-export function CompareDialog({ dialogRef, products, cartReady, onRemove, onAdd, onClose }) {
+export function CompareDialog({ dialogRef, products, recommendedProduct, cartReady, onRemove, onAdd, onCompare, onClose }) {
+  const rows = [
+    ['Categoria', (product) => product.category],
+    ['Para', (product) => product.animal],
+    ['Etapa de vida', (product) => product.stage || (product.life_stages?.length === 3 ? 'Todas las etapas' : product.life_stages?.join(', ')) || 'Sin dato'],
+    ['Marca', (product) => product.brand || 'Sin dato'],
+    ['Presentación / peso', (product) => product.presentation || 'Sin dato'],
+    ['Variantes', (product) => product.variants || 'Sin dato'],
+    ['Precio', (product) => money(product.price)],
+  ]
   return (
     <dialog id="compare-dialog" className="compare-dialog" ref={dialogRef}>
-      <div className="dialog-head"><h2>Elige con más claridad</h2><button className="close" type="button" aria-label="Cerrar comparador" onClick={onClose}>×</button></div>
-      <p>Compara los detalles del catálogo y añade tu favorito al carrito.</p>
-      <div id="compare-content">
-        {products.length > 0 && (
-          <div className="comparison-scroll">
-            <table className="comparison-table">
-              <caption>Comparación de productos seleccionados</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Detalle</th>
-                  {products.map((product) => (
-                    <th scope="col" key={product.id}>
-                      <img src={imageUrl(product.image)} alt={product.name} />
-                      <strong>{product.name}</strong>
-                      <button className="compare-clear" data-compare={product.id} type="button" aria-label={`Quitar ${product.name} de comparación`} onClick={() => onRemove(product.id)}>Quitar</button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr><th scope="row">Categoría</th>{products.map((product) => <td key={product.id}>{product.category}</td>)}</tr>
-                <tr><th scope="row">Para</th>{products.map((product) => <td key={product.id}>{product.animal}</td>)}</tr>
-                <tr><th scope="row">Precio</th>{products.map((product) => <td key={product.id}>{money(product.price)}</td>)}</tr>
-                <tr><th scope="row">Tu elección</th>{products.map((product) => <td key={product.id}><button className="button coral" data-add={product.id} type="button" disabled={!cartReady} onClick={() => onAdd(product.id)}>Añadir al carrito</button></td>)}</tr>
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="compare-dialog-scroll">
+        <div className="dialog-head"><h2>Elige con más claridad</h2><button className="close" type="button" aria-label="Cerrar comparador" onClick={onClose}>×</button></div>
+        <p>Compara los detalles del catálogo y añade tu favorito al carrito.</p>
+        <div id="compare-content">
+          {recommendedProduct && !products.some((product) => product.id === recommendedProduct.id) && <button className="button outline recommendation-compare" type="button" disabled={products.length >= 3} onClick={() => onCompare(recommendedProduct.id)}>Añadir recomendado de la guía{products.length >= 3 ? ' · quita uno primero' : ''}</button>}
+          {products.length > 0 && <div className="comparison-scroll"><table className="comparison-table">
+            <caption>Comparación de productos seleccionados</caption>
+            <thead><tr><th scope="col">Detalle</th>{products.map((product) => <th scope="col" key={product.id}><img src={imageUrl(product.image)} alt={product.name} /><strong>{product.name}</strong><button className="compare-clear" data-compare={product.id} type="button" aria-label={`Quitar ${product.name} de comparación`} onClick={() => onRemove(product.id)}>Quitar</button></th>)}</tr></thead>
+            <tbody>{rows.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{products.map((product) => <td key={product.id}>{value(product)}</td>)}</tr>)}
+              <tr><th scope="row">Tu elección</th>{products.map((product) => <td key={product.id}><button className="button coral" data-add={product.id} type="button" disabled={!cartReady} onClick={() => onAdd(product.id)}>Añadir al carrito</button></td>)}</tr>
+            </tbody>
+          </table></div>}
+        </div>
+        <p className="demo-note">Esta comparación no evalúa calidad nutricional ni sustituye asesoría veterinaria.</p>
       </div>
-      <p className="demo-note">Esta comparación no evalúa calidad nutricional ni sustituye asesoría veterinaria.</p>
     </dialog>
   )
 }

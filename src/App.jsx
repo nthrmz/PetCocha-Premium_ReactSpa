@@ -138,9 +138,11 @@ function readProductFilters(location) {
   const params = new URLSearchParams(location.search)
   const requestedCategory = params.get('categoria') || 'Todos'
   const requestedAnimal = params.get('animal') || ''
+  const requestedStage = params.get('etapa') || ''
   return {
     category: ROUTE_CATEGORIES.includes(requestedCategory) ? requestedCategory : 'Todos',
     animal: ['Perros', 'Gatos'].includes(requestedAnimal) ? requestedAnimal : '',
+    stage: ['Cachorro', 'Adulto', 'Senior'].includes(requestedStage) ? requestedStage : '',
   }
 }
 
@@ -165,13 +167,15 @@ function App() {
   const [category, setCategory] = useState(() => readProductFilters(readLocation()).category)
   const [search, setSearch] = useState('')
   const [animal, setAnimal] = useState(() => readProductFilters(readLocation()).animal)
+  const [stage, setStage] = useState(() => readProductFilters(readLocation()).stage)
+  const [guideSelection, setGuideSelection] = useState(null)
   const [sort, setSort] = useState('default')
   const [limit, setLimit] = useState(12)
   const [catalogRetry, setCatalogRetry] = useState(0)
   const [catalogResult, setCatalogResult] = useState(null)
   const [comparison, setComparison] = useState([])
   const [toast, setToast] = useState(() => getCartRestoreWarning(savedCart.rejectedProducts))
-  const [guideMessage, setGuideMessage] = useState('La orientación no sustituye la evaluación de un veterinario.')
+  const [guideMessage] = useState('La orientación no sustituye la evaluación de un veterinario.')
   const [formReason, setFormReason] = useState('')
   const [formMessage, setFormMessage] = useState('')
   const [contactSubmitting, setContactSubmitting] = useState(false)
@@ -220,12 +224,23 @@ function App() {
     const matches = catalogProducts.filter((product) => (
       (category === 'Todos' || product.category === category)
       && (!animal || product.animal.includes(animal))
+      && (!stage || product.stage === stage || product.life_stages?.includes(stage))
       && `${product.name} ${product.category} ${product.animal}`.toLocaleLowerCase().includes(term)
     ))
     if (sort === 'low') matches.sort((first, second) => first.price - second.price)
     if (sort === 'high') matches.sort((first, second) => second.price - first.price)
     return matches
-  }, [animal, catalogProducts, category, search, sort])
+  }, [animal, catalogProducts, category, search, sort, stage])
+
+  const guideMatches = useMemo(() => guideSelection && catalogProducts.filter((product) => product.animal.includes(guideSelection.pet)
+    && (product.stage === guideSelection.stage || product.life_stages?.includes(guideSelection.stage))), [catalogProducts, guideSelection])
+  const recommendedProduct = guideMatches?.[0]
+  const recommendedProductId = recommendedProduct?.id ?? null
+  const visibleGuideMessage = !guideSelection
+    ? guideMessage
+    : recommendedProduct
+      ? `Encontramos opciones para ${guideSelection.pet.toLowerCase()} en etapa ${guideSelection.stage.toLowerCase()}.`
+      : `Aun no hay productos clasificados para ${guideSelection.pet.toLowerCase()} en etapa ${guideSelection.stage.toLowerCase()}. Puedes quitar el filtro para ver alternativas.`
 
   useEffect(() => {
     if (savedCart.rejectedProducts.length) {
@@ -246,11 +261,27 @@ function App() {
       }
 
       try {
-        const { data, error } = await supabase
+        let { data, error } = await supabase
           .from('products')
-          .select('id, name, category, animal, price, image')
+          .select('id, name, category, animal, price, image, stage, life_stages, brand, presentation, variants')
           .order('id')
 
+        if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
+          const stageResult = await supabase
+            .from('products')
+            .select('id, name, category, animal, price, image, stage, brand, presentation, variants')
+            .order('id')
+          data = stageResult.data
+          error = stageResult.error
+          if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
+            const legacyResult = await supabase
+              .from('products')
+              .select('id, name, category, animal, price, image')
+              .order('id')
+            data = legacyResult.data
+            error = legacyResult.error
+          }
+        }
         if (error) throw error
         if (!active) return
 
@@ -261,6 +292,7 @@ function App() {
             ...product,
             id: Number(product.id),
             price: Number(product.price),
+            life_stages: product.life_stages ?? (product.category === 'Alimentos' ? null : ['Cachorro', 'Adulto', 'Senior']),
           })),
           error: '',
         })
@@ -292,6 +324,7 @@ function App() {
         const filters = readProductFilters(nextLocation)
         setCategory(filters.category)
         setAnimal(filters.animal)
+        setStage(filters.stage)
         setSearch('')
         setLimit(12)
       }
@@ -510,6 +543,7 @@ function App() {
     setSearch('')
     setAnimal('')
     setLimit(12)
+    setStage('')
     navigate(selectedCategory === 'Todos'
       ? '/productos'
       : `/productos?categoria=${encodeURIComponent(selectedCategory)}`)
@@ -637,12 +671,13 @@ function App() {
     const form = new FormData(event.currentTarget)
     const pet = form.get('pet')
     const stage = form.get('stage')
-    setCategory('Alimentos')
+    setCategory('Todos')
     setAnimal(pet)
     setSearch('')
     setLimit(12)
-    setGuideMessage(`Mostramos alimentos para ${pet.toLowerCase()}. Confirma que el envase sea adecuado para la etapa ${stage.toLowerCase()} con el proveedor o veterinario.`)
-    navigate(`/productos?categoria=Alimentos&animal=${encodeURIComponent(pet)}`)
+    setStage(stage)
+    setGuideSelection({ pet, stage })
+    navigate(`/productos?animal=${encodeURIComponent(pet)}&etapa=${encodeURIComponent(stage)}`)
   }
 
   const handleContactSubmit = (event) => {
@@ -735,6 +770,16 @@ function App() {
     setLimit(12)
   }
 
+  const handleStageChange = (value) => {
+    setStage(value)
+    setLimit(12)
+    if (!value) {
+      const params = new URLSearchParams(location.search)
+      params.delete('etapa')
+      navigate(`/productos${params.size ? `?${params}` : ''}`)
+    }
+  }
+
   const pageViews = {
     '/inicio': (
       <>
@@ -749,6 +794,7 @@ function App() {
         category={category}
         search={search}
         animal={animal}
+        stage={stage}
         sort={sort}
         limit={limit}
         catalogStatus={catalogStatus}
@@ -760,16 +806,19 @@ function App() {
         onCategoryChange={handleFilterChange(setCategory)}
         onSearchChange={handleSearchChange}
         onAnimalChange={handleFilterChange(setAnimal)}
+        onStageChange={handleStageChange}
         onSortChange={handleFilterChange(setSort)}
         onLoadMore={() => setLimit((current) => current + 12)}
         onRetryCatalog={() => setCatalogRetry((current) => current + 1)}
         onRetryCart={retryCart}
         onAdd={addToCart}
         onToggleCompare={toggleComparison}
+        onAddRecommended={() => recommendedProductId && toggleComparison(recommendedProductId)}
+        hasRecommended={Boolean(recommendedProductId)}
       />
     ),
     '/nosotros': <AboutSection />,
-    '/elige-mejor': <GuideSection message={guideMessage} onSubmit={handleGuideSubmit} />,
+    '/elige-mejor': <GuideSection message={visibleGuideMessage} onSubmit={handleGuideSubmit} />,
     '/contacto': (
       <ContactSection
         cartItems={cartItems}
@@ -819,6 +868,9 @@ function App() {
         submitError={contactSubmitError}
         cartError={cartError}
         onConfirm={sendContactRequest}
+        onRetryCartClear={async () => {
+          if (await clearCart()) setContactSubmitError('')
+        }}
         onClose={() => confirmationDialogRef.current?.close()}
         onDialogClose={handleConfirmationClose}
       />
@@ -832,9 +884,11 @@ function App() {
       <CompareDialog
         dialogRef={compareDialogRef}
         products={comparedProducts}
+        recommendedProduct={recommendedProduct}
         cartReady={cartReady}
         onRemove={toggleComparison}
         onAdd={addToCart}
+        onCompare={toggleComparison}
         onClose={() => compareDialogRef.current?.close()}
       />
       <Toast message={toast} />
