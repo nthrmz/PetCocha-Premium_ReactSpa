@@ -21,3 +21,4 @@ h1,h2,h3,.brand{font-family:'Fredoka','DM Sans',sans-serif;font-weight:500;lette
 
 nav a[aria-current=page]{color:#087d73}.not-found{min-height:45vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px}.not-found h1{font-size:clamp(36px,5vw,58px);margin:0}.not-found p{max-width:520px}main:focus{outline:none}
 .stage-empty{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0;padding:14px 16px;border:1px solid #b7d5d1;border-radius:12px;background:var(--mint)}.stage-empty p{flex:1 1 100%;margin:0;color:var(--navy);font-size:14px;font-weight:700}.stage-empty .button{min-height:48px;background:var(--navy);color:#fff}.catalog-sync-status{margin:8px 0 12px;color:var(--muted);font-size:10px;line-height:1.3}
+.guide .profile-clear{width:auto;margin-top:12px;padding:8px 0;border:0;background:transparent;color:var(--muted);font-size:12px;text-decoration:underline}

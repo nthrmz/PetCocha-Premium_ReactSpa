@@ -26,6 +26,8 @@ import { products as localProducts } from './data/products.js'
 import './petcocha.css'
 
 const CART_STORAGE_KEY = 'petcocha-premium-cart-v1'
+const CART_CACHE_STORAGE_KEY = 'petcocha-premium-cart-cache-v1'
+const PROFILE_STORAGE_KEY = 'petcocha-premium-profile-v1'
 const CART_IMPORT_KEY_PREFIX = `${CART_STORAGE_KEY}:import-pending:`
 const CART_ITEM_SELECT = 'product_id, quantity, product:products!cart_items_product_id_fkey(id, name, category, animal, price, image)'
 const ROUTE_CATEGORIES = ['Todos', 'Alimentos', 'Juguetes', 'Accesorios', 'Higiene']
@@ -169,9 +171,9 @@ function productMatchesStage(product, requestedStage) {
   return labels.includes(expected) || labels.includes('todas las etapas')
 }
 
-function readSavedCart() {
+function readSavedCart(storageKey = CART_STORAGE_KEY) {
   try {
-    const saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]')
+    const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
     return restoreSavedCart(saved)
   } catch (error) {
     console.error('No se pudo leer el carrito guardado.', error)
@@ -179,9 +181,33 @@ function readSavedCart() {
   }
 }
 
+function readSavedProfile() {
+  try {
+    const profile = JSON.parse(localStorage.getItem(PROFILE_STORAGE_KEY) || 'null')
+    if (!profile || !['Perros', 'Gatos'].includes(profile.pet)
+      || !['Cachorro', 'Adulto', 'Senior'].includes(profile.stage)) return null
+    return { pet: profile.pet, stage: profile.stage }
+  } catch (error) {
+    console.error('No se pudo leer el perfil guardado.', error)
+    return null
+  }
+}
+
+function saveCartSnapshot(items, saveLegacy = false) {
+  const snapshot = items.map(({ id, qty }) => ({ id, qty }))
+  try {
+    localStorage.setItem(CART_CACHE_STORAGE_KEY, JSON.stringify(snapshot))
+    if (saveLegacy) localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(snapshot))
+  } catch (error) {
+    console.error('No se pudo guardar el respaldo local del carrito.', error)
+  }
+}
+
 function App() {
   const [location, setLocation] = useState(readLocation)
-  const [savedCart] = useState(readSavedCart)
+  const [savedCart] = useState(() => readSavedCart(CART_STORAGE_KEY))
+  const [cachedCart] = useState(() => readSavedCart(CART_CACHE_STORAGE_KEY))
+  const [savedProfile, setSavedProfile] = useState(readSavedProfile)
   const [cart, setCart] = useState([])
   const [cartRetry, setCartRetry] = useState(0)
   const [cartResult, setCartResult] = useState(null)
@@ -197,7 +223,7 @@ function App() {
   const [catalogRetry, setCatalogRetry] = useState(0)
   const [catalogResult, setCatalogResult] = useState(null)
   const [comparison, setComparison] = useState([])
-  const [toast, setToast] = useState(() => getCartRestoreWarning(savedCart.rejectedProducts))
+  const [toast, setToast] = useState(() => getCartRestoreWarning([...savedCart.rejectedProducts, ...cachedCart.rejectedProducts]))
   const [guideMessage] = useState('La orientación no sustituye la evaluación de un veterinario.')
   const [formReason, setFormReason] = useState('')
   const [formMessage, setFormMessage] = useState('')
@@ -422,7 +448,7 @@ function App() {
 
     const loadUserCart = async () => {
       if (!isSupabaseConfigured) {
-        const localItems = resolveCartItems(savedCart.cart).map(({ id, qty, ...product }) => ({
+        const localItems = resolveCartItems(cachedCart.cart.length ? cachedCart.cart : savedCart.cart).map(({ id, qty, ...product }) => ({
           id,
           qty,
           product,
@@ -437,14 +463,15 @@ function App() {
       try {
         const user = await getAuthenticatedUser()
 
+        const cartToImport = savedCart.cart.length ? savedCart.cart : cachedCart.cart
         const importKey = cartImportKey(user.id)
         const { cart: remoteCart, created } = await findOrCreateCart(user.id, () => {
-          if (savedCart.cart.length) localStorage.setItem(importKey, 'true')
+          if (cartToImport.length) localStorage.setItem(importKey, 'true')
         })
         let remoteItems = await loadCartItems(remoteCart.id)
         const importPending = localStorage.getItem(importKey) === 'true'
 
-        if (savedCart.cart.length > 0 && shouldImportLegacyCart({
+        if (cartToImport.length > 0 && shouldImportLegacyCart({
           remoteCartExists: !created,
           remoteItemCount: remoteItems.length,
           pendingImport: importPending,
@@ -452,7 +479,7 @@ function App() {
           const { error } = await supabase
             .from('cart_items')
             .upsert(
-              savedCart.cart.map(({ id, qty }) => ({
+              cartToImport.map(({ id, qty }) => ({
                 cart_id: remoteCart.id,
                 product_id: id,
                 quantity: qty,
@@ -470,6 +497,7 @@ function App() {
         cartIdRef.current = remoteCart.id
         cartRef.current = remoteItems
         setCart(remoteItems)
+        saveCartSnapshot(remoteItems)
         setCartResult({ key: cartRequestKey, status: 'ready', cartId: remoteCart.id, error: '' })
         setCartMutationStatus('')
         setCartMutationError('')
@@ -483,7 +511,7 @@ function App() {
       } catch (error) {
         if (!active) return
         console.error('No se pudo cargar el carrito desde Supabase.', error)
-        const localItems = resolveCartItems(savedCart.cart).map(({ id, qty, ...product }) => ({
+        const localItems = resolveCartItems(cachedCart.cart.length ? cachedCart.cart : savedCart.cart).map(({ id, qty, ...product }) => ({
           id,
           qty,
           product,
@@ -505,7 +533,7 @@ function App() {
     return () => {
       active = false
     }
-  }, [cartRequestKey, savedCart, showToast])
+  }, [cartRequestKey, cachedCart, savedCart, showToast])
 
   const enqueueCartMutation = useCallback((mutate) => {
     const operation = cartWriteQueue.current.then(async () => {
@@ -515,9 +543,7 @@ function App() {
       setCartMutationStatus('saving')
       setCartMutationError('')
       const nextCart = await mutate(cartRef.current, remoteCartId)
-      if (remoteCartId === 'local') {
-        localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(nextCart.map(({ id, qty }) => ({ id, qty }))))
-      }
+      saveCartSnapshot(nextCart, remoteCartId === 'local')
       cartRef.current = nextCart
       setCart(nextCart)
       setCartMutationStatus(remoteCartId === 'local' ? 'local' : 'ready')
@@ -550,6 +576,7 @@ function App() {
       if (cartIdRef.current !== remoteCartId) return false
       cartRef.current = remoteItems
       setCart(remoteItems)
+      saveCartSnapshot(remoteItems)
       setCartMutationStatus('ready')
       return true
     } catch (error) {
@@ -710,6 +737,14 @@ function App() {
     const form = new FormData(event.currentTarget)
     const pet = form.get('pet')
     const stage = form.get('stage')
+    const profile = { pet, stage }
+    setSavedProfile(profile)
+    try {
+      localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(profile))
+    } catch (error) {
+      console.error('No se pudo guardar el perfil de mascota.', error)
+      showToast('No se pudo guardar el perfil en este dispositivo.')
+    }
     setCategory('Todos')
     setAnimal(pet)
     setSearch('')
@@ -717,6 +752,19 @@ function App() {
     setStage(stage)
     setGuideSelection({ pet, stage })
     navigate(`/productos?animal=${encodeURIComponent(pet)}&etapa=${encodeURIComponent(stage)}`)
+  }
+
+  const clearSavedProfile = () => {
+    try {
+      localStorage.removeItem(PROFILE_STORAGE_KEY)
+    } catch (error) {
+      console.error('No se pudo borrar el perfil guardado.', error)
+      showToast('No se pudo borrar el perfil guardado.')
+      return
+    }
+    setSavedProfile(null)
+    setGuideSelection(null)
+    showToast('Perfil guardado eliminado.')
   }
 
   const handleContactSubmit = (event) => {
@@ -861,7 +909,7 @@ function App() {
       />
     ),
     '/nosotros': <AboutSection />,
-    '/elige-mejor': <GuideSection message={visibleGuideMessage} onSubmit={handleGuideSubmit} />,
+    '/elige-mejor': <GuideSection key={savedProfile ? `${savedProfile.pet}-${savedProfile.stage}` : 'no-saved-profile'} message={visibleGuideMessage} savedProfile={savedProfile} onClearProfile={clearSavedProfile} onSubmit={handleGuideSubmit} />,
     '/contacto': (
       <ContactSection
         cartItems={cartItems}

@@ -71,7 +71,7 @@ export function AboutSection() {
   )
 }
 
-export function GuideSection({ message, onSubmit }) {
+export function GuideSection({ message, savedProfile, onClearProfile, onSubmit }) {
   return (
     <section id="guia" className="section guide">
       <div>
@@ -80,11 +80,12 @@ export function GuideSection({ message, onSubmit }) {
         <p>Cuéntanos un poco sobre tu compañero para explorar productos adecuados para su etapa.</p>
         <form id="guide-form" onSubmit={onSubmit}>
           <div className="field-row">
-            <label>Mi mascota es<select name="pet" required defaultValue=""><option value="">Seleccionar</option><option>Perros</option><option>Gatos</option></select></label>
-            <label>Etapa<select name="stage" required defaultValue=""><option value="">Seleccionar</option><option>Cachorro</option><option>Adulto</option><option>Senior</option></select></label>
+            <label>Mi mascota es<select name="pet" required defaultValue={savedProfile?.pet || ''}><option value="">Seleccionar</option><option>Perros</option><option>Gatos</option></select></label>
+            <label>Etapa<select name="stage" required defaultValue={savedProfile?.stage || ''}><option value="">Seleccionar</option><option>Cachorro</option><option>Adulto</option><option>Senior</option></select></label>
           </div>
           <button className="button coral">Explorar opciones →</button>
         </form>
+        {savedProfile && <button className="profile-clear" type="button" onClick={onClearProfile}>Borrar mi perfil guardado</button>}
         <p id="guide-result" role="status">{message}</p>
       </div>
       <img src={imageUrl('portada-cuidados.avif')} alt="Gato recibiendo cuidados" loading="lazy" />
