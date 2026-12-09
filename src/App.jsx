@@ -1043,7 +1043,7 @@ function App() {
       <ComparisonBar
         count={comparison.length}
         onOpen={() => {
-          if (comparison.length >= 2 && !compareDialogRef.current?.open) compareDialogRef.current?.showModal()
+          if (comparison.length > 0 && !compareDialogRef.current?.open) compareDialogRef.current?.showModal()
         }}
         onClear={clearComparison}
       />

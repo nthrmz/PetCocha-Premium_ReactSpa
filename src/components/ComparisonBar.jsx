@@ -6,7 +6,7 @@ export default function ComparisonBar({ count, onOpen, onClear }) {
         id="show-comparison"
         className="button coral"
         type="button"
-        disabled={count < 2}
+        disabled={count === 0}
         onClick={onOpen}
       >Comparar selección</button>
       <button id="clear-comparison" className="compare-clear" type="button" onClick={onClear}>Limpiar</button>
