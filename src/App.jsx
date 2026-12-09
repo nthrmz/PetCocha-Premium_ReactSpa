@@ -841,17 +841,7 @@ function App() {
     if (!request || contactSubmittingRef.current) return
 
     const isOrder = request.reason === 'Realizar pedido'
-    const whatsappUrl = isOrder ? getOrderWhatsAppUrl(request) : ''
-    let whatsappWindow = null
-    if (isOrder) {
-      try {
-        whatsappWindow = window.open('about:blank', '_blank')
-        if (whatsappWindow) whatsappWindow.opener = null
-      } catch (error) {
-        console.warn('El navegador bloqueó la apertura inicial de WhatsApp.', error)
-      }
-    }
-
+    // WhatsApp is available as a separate action in the confirmation dialog.
     contactSubmittingRef.current = true
     setContactSubmitting(true)
     setContactSubmitError('')
@@ -884,8 +874,6 @@ function App() {
         setContactSubmitError('El pedido se guardó, pero no se pudo vaciar el carrito. Puedes reintentar desde esta ventana.')
       }
       setConfirmed(true)
-
-      if (isOrder && whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
       document.getElementById('contact-form')?.reset()
       setFormReason('')
       setFormMessage('')
@@ -893,8 +881,7 @@ function App() {
       console.error(isOrder ? 'No se pudo guardar el pedido en Supabase.' : 'No se pudo guardar el mensaje de contacto en Supabase.', error)
       const detail = getSupabaseErrorDetail(error)
       if (isOrder) {
-        if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
-        setContactSubmitError(`No se pudo guardar el pedido en Supabase. El carrito se conservó; puedes enviarlo por WhatsApp o reintentar. Detalle: ${detail || 'Error desconocido.'}`)
+        setContactSubmitError(`No se pudo guardar el pedido en Supabase. El carrito se conservó; puedes consultar por WhatsApp o reintentar el guardado. Detalle: ${detail || 'Error desconocido.'}`)
       } else {
         setContactSubmitError(`No se pudo enviar la solicitud. Tus datos siguen en el formulario para que puedas reintentar. Detalle: ${detail || 'Error desconocido.'}`)
       }
