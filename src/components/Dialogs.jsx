@@ -60,6 +60,7 @@ export function ConfirmationDialog({
   submitting,
   submitError,
   cartError,
+  whatsappUrl,
   onConfirm,
   onRetryCartClear,
   onClose,
@@ -90,7 +91,8 @@ export function ConfirmationDialog({
               ? 'Guardamos tu pedido en PetCocha como pendiente. Confirmaremos la disponibilidad y el precio antes de completar la compra.'
               : 'Guardamos tu mensaje en PetCocha.'}
           </p>
-          {request?.reason === 'Realizar pedido' && <div className="summary"><strong>Resumen del pedido</strong><p>{request.items.map((item) => `${item.qty} x ${item.name}`).join('\n')}</p><strong>Total: {money(request.total)}</strong></div>}
+          {request?.reason === 'Realizar pedido' && <div className="summary"><strong>Pedido {request.orderNumber}</strong><p>{request.items.map((item) => `${item.qty} x ${item.name}`).join('\n')}</p><strong>Total: {money(request.total)}</strong></div>}
+          {request?.reason === 'Realizar pedido' && <a className="button coral whatsapp-order-link" href={whatsappUrl} target="_blank" rel="noreferrer">Continuar por WhatsApp</a>}
           {submitError && <p className="catalog-error" role="alert">{submitError}</p>}
           {submitError && <button className="button outline" type="button" onClick={onRetryCartClear}>Reintentar vaciar carrito</button>}
         </div>
@@ -98,6 +100,7 @@ export function ConfirmationDialog({
         <div id="confirmation-body">
           {cartError && <p className="catalog-error" role="alert">{cartError}</p>}
           {submitError && <p className="catalog-error" role="alert">{submitError}</p>}
+          {request.reason === 'Realizar pedido' && <a className="button coral whatsapp-order-link" href={whatsappUrl} target="_blank" rel="noreferrer">Enviar pedido por WhatsApp</a>}
           {submitting && <p role="status">Enviando tu solicitud a Supabase…</p>}
           <p className="confirmation-data">
             {`Nombre: ${request.name}\nWhatsApp: +591 ${request.phone}\n${request.email ? `Correo: ${request.email}\n` : ''}Motivo: ${request.reason}\n\n${request.message}`}
@@ -111,7 +114,7 @@ export function ConfirmationDialog({
         <button id="confirm-order" className="button coral" type="button" disabled={submitting} onClick={onConfirm}>
           {submitting
             ? 'Enviando…'
-            : request?.reason === 'Realizar pedido' ? 'Enviar pedido' : 'Enviar solicitud'}
+            : request?.reason === 'Realizar pedido' ? 'Guardar pedido y abrir WhatsApp' : 'Enviar solicitud'}
         </button>
       )}
     </dialog>

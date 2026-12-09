@@ -22,12 +22,13 @@ import {
   shouldImportLegacyCart,
 } from './lib/cart.js'
 import { isSupabaseConfigured, supabase } from './lib/supabase.js'
-import { products as localProducts } from './data/products.js'
+import { money, products as localProducts } from './data/products.js'
 import './petcocha.css'
 
 const CART_STORAGE_KEY = 'petcocha-premium-cart-v1'
 const CART_CACHE_STORAGE_KEY = 'petcocha-premium-cart-cache-v1'
 const PROFILE_STORAGE_KEY = 'petcocha-premium-profile-v1'
+const WHATSAPP_NUMBER = '59176916488'
 const CART_IMPORT_KEY_PREFIX = `${CART_STORAGE_KEY}:import-pending:`
 const CART_ITEM_SELECT = 'product_id, quantity, product:products!cart_items_product_id_fkey(id, name, category, animal, price, image)'
 const ROUTE_CATEGORIES = ['Todos', 'Alimentos', 'Juguetes', 'Accesorios', 'Higiene']
@@ -169,6 +170,26 @@ function productMatchesStage(product, requestedStage) {
     .flatMap((value) => Array.isArray(value) ? value : String(value ?? '').split(/[;,]/))
     .map(normalizeStageLabel)
   return labels.includes(expected) || labels.includes('todas las etapas')
+}
+
+function createOrderNumber() {
+  const randomSuffix = Math.random().toString(36).slice(2, 8).toUpperCase()
+  return `PC-${Date.now().toString(36).toUpperCase()}-${randomSuffix}`
+}
+
+function getOrderWhatsAppUrl(request) {
+  const items = request.items.length
+    ? request.items.map((item) => `${item.qty} x ${item.name} - ${money(item.price)} c/u = ${money(item.price * item.qty)}`).join('\n')
+    : 'Sin productos en el carrito'
+  const message = [
+    `Pedido ${request.orderNumber}`,
+    `Cliente: ${request.name}`,
+    `WhatsApp: +591 ${request.phone}`,
+    'Productos:',
+    items,
+    `Total: ${money(request.total)}`,
+  ].join('\n')
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
 }
 
 function readSavedCart(storageKey = CART_STORAGE_KEY) {
@@ -779,6 +800,7 @@ function App() {
       phone: data.phone.trim(),
       email: data.email.trim() || null,
       reason: data.reason,
+      orderNumber: data.reason === 'Realizar pedido' ? createOrderNumber() : null,
       message: data.message.trim(),
       consent: data.consent === 'on',
       items: cartItems,
@@ -792,50 +814,86 @@ function App() {
   const sendContactRequest = async () => {
     if (!request || contactSubmittingRef.current) return
 
+    const isOrder = request.reason === 'Realizar pedido'
+    const whatsappUrl = isOrder ? getOrderWhatsAppUrl(request) : ''
+    let whatsappWindow = null
+    if (isOrder) {
+      try {
+        whatsappWindow = window.open('about:blank', '_blank')
+        if (whatsappWindow) whatsappWindow.opener = null
+      } catch (error) {
+        console.warn('El navegador bloqueó la apertura inicial de WhatsApp.', error)
+      }
+    }
+
     contactSubmittingRef.current = true
     setContactSubmitting(true)
     setContactSubmitError('')
     try {
-      if (!supabase) throw new Error('Configura Supabase para enviar consultas desde la página publicada.')
-      const { error } = await supabase
-        .from('contact_messages')
-        .insert({
-          request_type: request.reason === 'Realizar pedido' ? 'Pedido' : 'Consulta',
-          name: request.name,
-          phone: request.phone,
-          email: request.email,
-          reason: request.reason,
-          message: request.message,
-          consent: request.consent,
-          cart_items: request.items.map((item) => ({
-            product_id: item.id,
-            name: item.name,
-            quantity: item.qty,
-            unit_price: item.price,
-          })),
-          cart_total: request.total,
-        })
+      if (!supabase) throw new Error('Configura Supabase para enviar solicitudes desde la página publicada.')
+      if (isOrder) {
+        const { error } = await supabase
+          .from('pedidos')
+          .insert({
+            order_number: request.orderNumber,
+            customer_name: request.name,
+            customer_phone: request.phone,
+            items: request.items.map((item) => ({
+              product_id: item.id,
+              name: item.name,
+              quantity: item.qty,
+              unit_price: item.price,
+              subtotal: item.price * item.qty,
+            })),
+            total: request.total,
+          })
+        if (error) throw error
 
-      if (error) throw error
-
-      if (request.reason === 'Realizar pedido' && request.items.length > 0 && !await clearCart()) {
-        setContactSubmitError('La solicitud se guardó, pero no se pudo vaciar el carrito. Revisa el estado de sincronización del carrito.')
+        if (!await clearCart()) {
+          setContactSubmitError('El pedido se guardó, pero no se pudo vaciar el carrito. Puedes reintentar desde esta ventana.')
+        }
+        setConfirmed(true)
+      } else {
+        const { error } = await supabase
+          .from('contact_messages')
+          .insert({
+            request_type: 'Consulta',
+            name: request.name,
+            phone: request.phone,
+            email: request.email,
+            reason: request.reason,
+            message: request.message,
+            consent: request.consent,
+            cart_items: request.items.map((item) => ({
+              product_id: item.id,
+              name: item.name,
+              quantity: item.qty,
+              unit_price: item.price,
+            })),
+            cart_total: request.total,
+          })
+        if (error) throw error
+        setConfirmed(true)
       }
 
-      setConfirmed(true)
+      if (isOrder && whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
       document.getElementById('contact-form')?.reset()
       setFormReason('')
       setFormMessage('')
     } catch (error) {
-      console.error('No se pudo guardar el mensaje de contacto en Supabase.', error)
+      console.error(isOrder ? 'No se pudo guardar el pedido en Supabase.' : 'No se pudo guardar el mensaje de contacto en Supabase.', error)
       const detail = error instanceof Error && error.message ? error.message : String(error)
-      setContactSubmitError(`No se pudo enviar la solicitud. Tus datos siguen en el formulario para que puedas reintentar. Detalle: ${detail || 'Error desconocido.'}`)
+      if (isOrder) {
+        if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
+        setContactSubmitError(`No se pudo guardar el pedido en Supabase. El carrito se conservó; puedes enviarlo por WhatsApp o reintentar. Detalle: ${detail || 'Error desconocido.'}`)
+      } else {
+        setContactSubmitError(`No se pudo enviar la solicitud. Tus datos siguen en el formulario para que puedas reintentar. Detalle: ${detail || 'Error desconocido.'}`)
+      }
     } finally {
       contactSubmittingRef.current = false
       setContactSubmitting(false)
     }
   }
-
   const handleConfirmationClose = () => {
     setRequest(null)
     setConfirmed(false)
@@ -958,6 +1016,7 @@ function App() {
         submitting={contactSubmitting}
         submitError={contactSubmitError}
         cartError={cartError}
+        whatsappUrl={request?.reason === 'Realizar pedido' ? getOrderWhatsAppUrl(request) : ''}
         onConfirm={sendContactRequest}
         onRetryCartClear={async () => {
           if (await clearCart()) setContactSubmitError('')
