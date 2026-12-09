@@ -85,11 +85,11 @@ export function ConfirmationDialog({
       </div>
       {confirmed ? (
         <div id="confirmation-body" className="success">
-          <h3>{request?.reason === 'Realizar pedido' ? 'Recibimos tu pedido' : '¡Tu solicitud fue enviada!'}</h3>
+          <h3>{request?.reason === 'Realizar pedido' ? 'Recibimos tu pedido' : '¡Tu consulta se guardó en Supabase!'}</h3>
           <p>
             {request?.reason === 'Realizar pedido'
-              ? 'Guardamos tu pedido en PetCocha como pendiente. Confirmaremos la disponibilidad y el precio antes de completar la compra.'
-              : 'Guardamos tu mensaje en PetCocha.'}
+              ? 'Guardamos tu pedido en Supabase como pendiente. Confirmaremos la disponibilidad y el precio antes de completar la compra.'
+              : 'Guardamos tu mensaje de contacto en Supabase. Gracias por contactar a PetCocha.'}
           </p>
           {request?.reason === 'Realizar pedido' && <div className="summary"><strong>Pedido {request.orderNumber}</strong><p>{request.items.map((item) => `${item.qty} x ${item.name}`).join('\n')}</p><strong>Total: {money(request.total)}</strong></div>}
           {request?.reason === 'Realizar pedido' && <a className="button coral whatsapp-order-link" href={whatsappUrl} target="_blank" rel="noreferrer">Continuar por WhatsApp</a>}
