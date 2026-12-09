@@ -178,6 +178,18 @@ function createOrderNumber() {
   return `PC-${Date.now().toString(36).toUpperCase()}-${randomSuffix}`
 }
 
+function getSupabaseErrorDetail(error) {
+  if (typeof error === 'string') return error
+  if (!error || typeof error !== 'object') return String(error ?? '')
+
+  return [
+    error.message,
+    error.details,
+    error.hint,
+    error.code ? `código ${error.code}` : '',
+  ].filter(Boolean).join(' · ') || JSON.stringify(error)
+}
+
 function getOrderWhatsAppUrl(request) {
   const items = request.items.length
     ? request.items.map((item) => `${item.qty} x ${item.name} - ${money(item.price)} c/u = ${money(item.price * item.qty)}`).join('\n')
@@ -845,50 +857,33 @@ function App() {
     setContactSubmitError('')
     try {
       if (!supabase) throw new Error('Configura Supabase para enviar solicitudes desde la página publicada.')
-      if (isOrder) {
-        const { error } = await supabase
-          .from('pedidos')
-          .insert({
-            order_number: request.orderNumber,
-            customer_name: request.name,
-            customer_phone: request.phone,
-            items: request.items.map((item) => ({
-              product_id: item.id,
-              name: item.name,
-              quantity: item.qty,
-              unit_price: item.price,
-              subtotal: item.price * item.qty,
-            })),
-            total: request.total,
-          })
-        if (error) throw error
+      const orderMessage = isOrder
+        ? `Pedido ${request.orderNumber}\n${request.message}`.slice(0, 1000)
+        : request.message
+      const { error } = await supabase
+        .from('contact_messages')
+        .insert({
+          request_type: isOrder ? 'Pedido' : 'Consulta',
+          name: request.name,
+          phone: request.phone,
+          email: request.email,
+          reason: request.reason,
+          message: orderMessage,
+          consent: request.consent,
+          cart_items: request.items.map((item) => ({
+            product_id: item.id,
+            name: item.name,
+            quantity: item.qty,
+            unit_price: item.price,
+          })),
+          cart_total: request.total,
+        })
+      if (error) throw error
 
-        if (!await clearCart()) {
-          setContactSubmitError('El pedido se guardó, pero no se pudo vaciar el carrito. Puedes reintentar desde esta ventana.')
-        }
-        setConfirmed(true)
-      } else {
-        const { error } = await supabase
-          .from('contact_messages')
-          .insert({
-            request_type: 'Consulta',
-            name: request.name,
-            phone: request.phone,
-            email: request.email,
-            reason: request.reason,
-            message: request.message,
-            consent: request.consent,
-            cart_items: request.items.map((item) => ({
-              product_id: item.id,
-              name: item.name,
-              quantity: item.qty,
-              unit_price: item.price,
-            })),
-            cart_total: request.total,
-          })
-        if (error) throw error
-        setConfirmed(true)
+      if (isOrder && !await clearCart()) {
+        setContactSubmitError('El pedido se guardó, pero no se pudo vaciar el carrito. Puedes reintentar desde esta ventana.')
       }
+      setConfirmed(true)
 
       if (isOrder && whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
       document.getElementById('contact-form')?.reset()
@@ -896,7 +891,7 @@ function App() {
       setFormMessage('')
     } catch (error) {
       console.error(isOrder ? 'No se pudo guardar el pedido en Supabase.' : 'No se pudo guardar el mensaje de contacto en Supabase.', error)
-      const detail = error instanceof Error && error.message ? error.message : String(error)
+      const detail = getSupabaseErrorDetail(error)
       if (isOrder) {
         if (whatsappWindow && !whatsappWindow.closed) whatsappWindow.location.href = whatsappUrl
         setContactSubmitError(`No se pudo guardar el pedido en Supabase. El carrito se conservó; puedes enviarlo por WhatsApp o reintentar. Detalle: ${detail || 'Error desconocido.'}`)
