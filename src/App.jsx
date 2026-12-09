@@ -6,6 +6,7 @@ import { CartDialog, CompareDialog, ConfirmationDialog } from './components/Dial
 import HeartCursor from './components/HeartCursor.jsx'
 import NotFoundPage from './components/NotFoundPage.jsx'
 import Toast from './components/Toast.jsx'
+import SupportWidget from './components/SupportWidget.jsx'
 import {
   AboutSection,
   CategorySection,
@@ -190,6 +191,10 @@ function getOrderWhatsAppUrl(request) {
     `Total: ${money(request.total)}`,
   ].join('\n')
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
+}
+
+function getSupportWhatsAppUrl() {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent('Hola, necesito ayuda con PetCocha.')}`
 }
 
 function readSavedCart(storageKey = CART_STORAGE_KEY) {
@@ -1000,6 +1005,7 @@ function App() {
         {pageViews[location.pathname] || <NotFoundPage />}
       </main>
       <Footer onOpenCart={openCart} onChooseCategory={chooseCategory} />
+      <SupportWidget whatsappUrl={getSupportWhatsAppUrl()} phone={WHATSAPP_NUMBER} />
       <CartDialog
         dialogRef={cartDialogRef}
         items={cartItems}
