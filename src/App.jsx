@@ -302,6 +302,15 @@ function App() {
     return matches
   }, [animal, catalogProducts, category, search, sort, stage])
 
+  const stageAlternatives = useMemo(() => {
+    if (!stage || filteredProducts.length) return []
+    return catalogProducts.filter((product) => (
+      (category === 'Todos' || product.category === category)
+      && (!animal || product.animal.includes(animal))
+      && productMatchesStage(product, 'Adulto')
+    )).slice(0, 3)
+  }, [animal, catalogProducts, category, filteredProducts.length, stage])
+
   const guideMatches = useMemo(() => guideSelection && catalogProducts.filter((product) => product.animal.includes(guideSelection.pet)
     && productMatchesStage(product, guideSelection.stage)), [catalogProducts, guideSelection])
   const recommendedProduct = guideMatches?.[0]
@@ -944,6 +953,7 @@ function App() {
         search={search}
         animal={animal}
         stage={stage}
+        stageAlternatives={stageAlternatives}
         sort={sort}
         limit={limit}
         catalogStatus={catalogStatus}

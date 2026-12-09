@@ -8,6 +8,7 @@ export default function ProductCatalog({
   search,
   animal,
   stage,
+  stageAlternatives,
   sort,
   limit,
   catalogStatus,
@@ -48,7 +49,21 @@ export default function ProductCatalog({
           <button className="button coral" type="button" onClick={() => onStageChange('')}>Quitar filtro de etapa</button>
         </div>
       ) : stage && <div className="active-filters"><span className="filter-chip">{animal} · {stage}<button type="button" aria-label="Quitar filtro de etapa" onClick={() => onStageChange('')}>×</button></span></div>}
-      {hasRecommended && <button className="button outline recommendation-compare" type="button" onClick={onAddRecommended}>Añadir recomendado de la guía a la comparación</button>}
+      {emptyStageFilter && stageAlternatives.length > 0 && <section className="stage-alternatives" aria-labelledby="stage-alternatives-title">
+        <h3 id="stage-alternatives-title">Te puede servir</h3>
+        <div className="stage-alternatives-list">{stageAlternatives.map((product) => {
+          const alternativesStages = Array.isArray(product.life_stages)
+            ? product.life_stages
+            : String(product.life_stages || '').split(/[;,]/).filter(Boolean)
+          const stageLabel = product.stage || (alternativesStages.length === 3 ? 'Todas las etapas' : alternativesStages.join(', ')) || 'Etapa por confirmar'
+          return <article className="stage-alternative" key={product.id}>
+            <img src={imageUrl(product.image)} alt={product.name} loading="lazy" />
+            <div><h4>{product.name}</h4><span className="stage-alternative-label">Etapa: {stageLabel}</span><strong>{money(product.price)}</strong></div>
+            <button className="add" type="button" disabled={!cartReady || cartStatus === 'saving'} onClick={() => onAdd(product.id)}>Añadir +</button>
+          </article>
+        })}</div>
+      </section>}
+      {hasRecommended && !emptyStageFilter && <button className="button outline recommendation-compare" type="button" onClick={onAddRecommended}>Añadir recomendado de la guía a la comparación</button>}
       {catalogStatus === 'loading' && <p className="catalog-connection" role="status">Conectando con el catálogo de Supabase…</p>}
       {catalogStatus === 'success' && !emptyStageFilter && <p className="catalog-sync-status" role="status">Conexión a Supabase exitosa · catálogo actualizado.</p>}
       {catalogStatus === 'error' && (
