@@ -146,6 +146,29 @@ function readProductFilters(location) {
   }
 }
 
+function normalizeStageLabel(value) {
+  const normalized = String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase()
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+  if (['cachorro', 'cachorros', 'gatito', 'gatitos', 'kitten', 'puppy'].includes(normalized)) return 'cachorro'
+  if (['adulto', 'adultos', 'adult'].includes(normalized)) return 'adulto'
+  if (['senior', 'seniors', 'geronte'].includes(normalized)) return 'senior'
+  if (['todas las etapas', 'todas etapas', 'todas', 'all stages', 'all'].includes(normalized)) return 'todas las etapas'
+  return normalized
+}
+
+function productMatchesStage(product, requestedStage) {
+  const expected = normalizeStageLabel(requestedStage)
+  const labels = [product.stage, product.life_stages]
+    .flatMap((value) => Array.isArray(value) ? value : String(value ?? '').split(/[;,]/))
+    .map(normalizeStageLabel)
+  return labels.includes(expected) || labels.includes('todas las etapas')
+}
+
 function readSavedCart() {
   try {
     const saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || '[]')
@@ -224,7 +247,7 @@ function App() {
     const matches = catalogProducts.filter((product) => (
       (category === 'Todos' || product.category === category)
       && (!animal || product.animal.includes(animal))
-      && (!stage || product.stage === stage || product.life_stages?.includes(stage))
+      && (!stage || productMatchesStage(product, stage))
       && `${product.name} ${product.category} ${product.animal}`.toLocaleLowerCase().includes(term)
     ))
     if (sort === 'low') matches.sort((first, second) => first.price - second.price)
@@ -233,7 +256,7 @@ function App() {
   }, [animal, catalogProducts, category, search, sort, stage])
 
   const guideMatches = useMemo(() => guideSelection && catalogProducts.filter((product) => product.animal.includes(guideSelection.pet)
-    && (product.stage === guideSelection.stage || product.life_stages?.includes(guideSelection.stage))), [catalogProducts, guideSelection])
+    && productMatchesStage(product, guideSelection.stage)), [catalogProducts, guideSelection])
   const recommendedProduct = guideMatches?.[0]
   const recommendedProductId = recommendedProduct?.id ?? null
   const visibleGuideMessage = !guideSelection
@@ -273,6 +296,22 @@ function App() {
             .order('id')
           data = stageResult.data
           error = stageResult.error
+          if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
+            const lifeStagesResult = await supabase
+              .from('products')
+              .select('id, name, category, animal, price, image, stage, life_stages')
+              .order('id')
+            data = lifeStagesResult.data
+            error = lifeStagesResult.error
+          }
+          if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
+            const stageOnlyResult = await supabase
+              .from('products')
+              .select('id, name, category, animal, price, image, stage')
+              .order('id')
+            data = stageOnlyResult.data
+            error = stageOnlyResult.error
+          }
           if (error && ['42703', 'PGRST204', 'PGRST200'].includes(error.code)) {
             const legacyResult = await supabase
               .from('products')
@@ -776,6 +815,10 @@ function App() {
     if (!value) {
       const params = new URLSearchParams(location.search)
       params.delete('etapa')
+      if (category === 'Todos') params.delete('categoria')
+      else params.set('categoria', category)
+      if (animal) params.set('animal', animal)
+      else params.delete('animal')
       navigate(`/productos${params.size ? `?${params}` : ''}`)
     }
   }

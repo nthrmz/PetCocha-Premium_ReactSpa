@@ -30,17 +30,27 @@ export default function ProductCatalog({
   hasRecommended,
 }) {
   const visibleProducts = products.slice(0, limit)
+  const emptyStageFilter = Boolean(stage && products.length === 0 && catalogStatus !== 'loading' && catalogStatus !== 'error')
+  const noResultsMessage = category === 'Alimentos'
+    ? `No hay alimentos para ${animal?.toLowerCase() || 'esta mascota'} en etapa ${stage} por ahora.`
+    : `No hay productos para ${animal?.toLowerCase() || 'esta mascota'} en etapa ${stage} por ahora.`
 
   return (
     <section id="productos" className="section catalog">
       <div className="section-head">
         <div><p className="eyebrow">CATÁLOGO PETCOCHA</p><h2>Encuentra su próximo favorito</h2></div>
-        <span id="results" aria-live="polite">{products.length} productos</span>
+        <span id="results" aria-live="polite" hidden={emptyStageFilter}>{products.length} productos</span>
       </div>
-      {stage && <div className="active-filters"><span className="filter-chip">{animal} · {stage}<button type="button" aria-label="Quitar filtro de etapa" onClick={() => onStageChange('')}>×</button></span>{products.length === 0 && catalogStatus !== 'loading' && catalogStatus !== 'error' && <p role="status">No hay productos etiquetados para esta etapa. Puedes quitar el filtro para ver alternativas.</p>}</div>}
+      {emptyStageFilter ? (
+        <div className="stage-empty" role="status">
+          <span className="filter-chip">{animal} · {stage}</span>
+          <p>{noResultsMessage}</p>
+          <button className="button coral" type="button" onClick={() => onStageChange('')}>Quitar filtro de etapa</button>
+        </div>
+      ) : stage && <div className="active-filters"><span className="filter-chip">{animal} · {stage}<button type="button" aria-label="Quitar filtro de etapa" onClick={() => onStageChange('')}>×</button></span></div>}
       {hasRecommended && <button className="button outline recommendation-compare" type="button" onClick={onAddRecommended}>Añadir recomendado de la guía a la comparación</button>}
       {catalogStatus === 'loading' && <p className="catalog-connection" role="status">Conectando con el catálogo de Supabase…</p>}
-      {catalogStatus === 'success' && <p className="catalog-connection" role="status">Conexión a Supabase exitosa · catálogo actualizado.</p>}
+      {catalogStatus === 'success' && !emptyStageFilter && <p className="catalog-sync-status" role="status">Conexión a Supabase exitosa · catálogo actualizado.</p>}
       {catalogStatus === 'error' && (
         <div className="catalog-error" role="alert">
           <p>No se pudo conectar con Supabase ni cargar los productos. Detalle: {catalogError}</p>
@@ -90,7 +100,7 @@ export default function ProductCatalog({
               </div>
             </article>
           )
-        }) : (
+        }) : emptyStageFilter ? null : (
           <p className="empty">
             {catalogStatus === 'loading'
               ? 'Cargando productos desde Supabase…'
